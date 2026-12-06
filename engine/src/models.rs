@@ -94,7 +94,7 @@ pub async fn run(args: &[String]) -> i32 {
         .unwrap_or_else(|| home.join(".local/share"));
     match args.first().map(String::as_str) {
         Some("status") => {
-            status(args, &home, &data);
+            status(args, &data);
             0
         }
         Some("download") => download(args, &data).await,
@@ -115,17 +115,13 @@ fn env_path(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-/// First complete copy of the model: custom path, then the plugin dir, then roy-bot's dirs.
-fn detect(kind: Kind, custom: Option<&Path>, data: &Path, home: &Path) -> Option<(PathBuf, &'static str)> {
+/// First complete copy of the model: custom path, then the plugin dir.
+fn detect(kind: Kind, custom: Option<&Path>, data: &Path) -> Option<(PathBuf, &'static str)> {
     let mut cands: Vec<(PathBuf, &'static str)> = Vec::new();
     if let Some(c) = custom {
         cands.push((c.to_path_buf(), "custom"));
     }
     cands.push((data.join("claude-voice/models").join(kind.entry()), "plugin"));
-    cands.push((home.join(".local/share/dev.roilan.roy-dot/models").join(kind.entry()), "roy-bot"));
-    if kind == Kind::Vad {
-        cands.push((home.join(".local/share/dev.roilan.audio-voice/models").join(kind.entry()), "roy-bot"));
-    }
     cands.into_iter().find(|(p, _)| kind.is_complete(p))
 }
 
@@ -151,7 +147,7 @@ fn size_mb(kind: Kind, found: Option<&Path>) -> f64 {
     }
 }
 
-fn status(args: &[String], home: &Path, data: &Path) {
+fn status(args: &[String], data: &Path) {
     let flags = [
         (Kind::Stt, "--stt", "CLAUDE_VOICE_STT_DIR"),
         (Kind::Tts, "--tts", "CLAUDE_VOICE_TTS_DIR"),
@@ -161,7 +157,7 @@ fn status(args: &[String], home: &Path, data: &Path) {
         .iter()
         .map(|(kind, flag, env)| {
             let custom = opt(args, flag).map(PathBuf::from).or_else(|| env_path(env));
-            let found = detect(*kind, custom.as_deref(), data, home);
+            let found = detect(*kind, custom.as_deref(), data);
             let path = found.as_ref().map(|(p, _)| p.to_string_lossy().into_owned());
             let size = size_mb(*kind, found.as_ref().map(|(p, _)| p.as_path()));
             let source = found.as_ref().map(|(_, s)| *s);
@@ -336,17 +332,17 @@ mod tests {
         let (data, home) = (base.join("data"), base.join("home"));
         let stt = data.join("claude-voice/models").join(Kind::Stt.entry());
         write_stt(&stt, &STT_FILES);
-        assert_eq!(detect(Kind::Stt, None, &data, &home), Some((stt, "plugin")));
+        assert_eq!(detect(Kind::Stt, None, &data), Some((stt, "plugin")));
         let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
     fn incomplete_model_is_skipped() {
         let base = scratch("incomplete");
-        let (data, home) = (base.join("data"), base.join("home"));
+        let data = base.join("data");
         let stt = data.join("claude-voice/models").join(Kind::Stt.entry());
         write_stt(&stt, &STT_FILES[..3]);
-        assert_eq!(detect(Kind::Stt, None, &data, &home), None);
+        assert_eq!(detect(Kind::Stt, None, &data), None);
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -375,20 +371,16 @@ mod tests {
     }
 
     #[test]
-    fn custom_beats_plugin_beats_roy_bot() {
+    fn custom_beats_plugin() {
         let base = scratch("priority");
-        let (data, home) = (base.join("data"), base.join("home"));
+        let data = base.join("data");
         let custom = base.join("custom-stt");
         let plugin = data.join("claude-voice/models").join(Kind::Stt.entry());
-        let roy = home.join(".local/share/dev.roilan.roy-dot/models").join(Kind::Stt.entry());
         write_stt(&custom, &STT_FILES);
         write_stt(&plugin, &STT_FILES);
-        write_stt(&roy, &STT_FILES);
 
-        assert_eq!(detect(Kind::Stt, Some(&custom), &data, &home), Some((custom, "custom")));
-        assert_eq!(detect(Kind::Stt, None, &data, &home), Some((plugin.clone(), "plugin")));
-        fs::remove_dir_all(&plugin).unwrap();
-        assert_eq!(detect(Kind::Stt, None, &data, &home), Some((roy, "roy-bot")));
+        assert_eq!(detect(Kind::Stt, Some(&custom), &data), Some((custom, "custom")));
+        assert_eq!(detect(Kind::Stt, None, &data), Some((plugin, "plugin")));
         let _ = fs::remove_dir_all(&base);
     }
 }

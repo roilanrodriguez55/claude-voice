@@ -84,7 +84,14 @@ fn model_path(args: &[String], flag_name: &str, env: &str, default: &str) -> Pat
     flag(args, flag_name)
         .or_else(|| std::env::var(env).ok())
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share").join(default))
+        .unwrap_or_else(|| {
+            let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+            let data = std::env::var_os("XDG_DATA_HOME")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join(".local/share"));
+            data.join(default)
+        })
 }
 
 /// Reads a 16 kHz mono 16-bit PCM wav into f32 samples.
@@ -237,9 +244,9 @@ pub async fn run(args: &[String]) -> i32 {
     let input_wav = flag(args, "--input-wav");
     let exit_after_input = args.iter().any(|a| a == "--exit-after-input");
     let no_audio_out = args.iter().any(|a| a == "--no-audio-out");
-    let stt_p = model_path(args, "--stt", "CLAUDE_VOICE_STT_DIR", "dev.roilan.roy-dot/models/parakeet-tdt-0.6b-v3-int8");
-    let tts_p = model_path(args, "--tts", "CLAUDE_VOICE_TTS_DIR", "dev.roilan.roy-dot/models/tts-es-davefx-medium");
-    let vad_p = model_path(args, "--vad", "CLAUDE_VOICE_VAD_MODEL", "dev.roilan.audio-voice/models/silero_vad.onnx");
+    let stt_p = model_path(args, "--stt", "CLAUDE_VOICE_STT_DIR", "claude-voice/models/parakeet-tdt-0.6b-v3-int8");
+    let tts_p = model_path(args, "--tts", "CLAUDE_VOICE_TTS_DIR", "claude-voice/models/tts-es-davefx-medium");
+    let vad_p = model_path(args, "--vad", "CLAUDE_VOICE_VAD_MODEL", "claude-voice/models/silero_vad.onnx");
 
     state("loading");
     let wav = match input_wav.as_deref().map(read_wav).transpose() {

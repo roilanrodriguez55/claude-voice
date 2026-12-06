@@ -51,7 +51,7 @@ mod tests {
     #[ignore]
     fn vad_silence() {
         let home = std::env::var("HOME").expect("HOME is set");
-        let model = Path::new(&home).join(".local/share/dev.roilan.audio-voice/models/silero_vad.onnx");
+        let model = Path::new(&home).join(".local/share/claude-voice/models/silero_vad.onnx");
         let vad = Vad::new(&model).expect("the VAD model loads");
         let silence = vec![0.0f32; 32_000];
         for chunk in silence.chunks(WINDOW) {

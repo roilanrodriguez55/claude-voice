@@ -66,6 +66,7 @@ async function findEngine($: $): Promise<string | null> {
     await $.env.get('CLAUDE_VOICE_ENGINE'),
     await $.env.get('PATH'),
     $.plugin.root, // CLAUDE_PLUGIN_ROOT is not in the mod's own env, only in hookEnv
+    await $.env.get('HOME'),
   )
   for (const p of list) if (await $.fs.exists(p)) return p
   return null

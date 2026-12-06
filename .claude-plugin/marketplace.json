@@ -1,0 +1,12 @@
+{
+  "name": "claude-voice",
+  "owner": { "name": "roilanrodriguez55" },
+  "metadata": { "description": "Voz en tiempo real para Claude Code con modelos locales" },
+  "plugins": [
+    {
+      "name": "voice-chat",
+      "source": "./plugin",
+      "description": "Conversación de voz en tiempo real con Claude Code, con modelos locales (comando /voz)"
+    }
+  ]
+}

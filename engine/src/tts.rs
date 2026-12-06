@@ -73,7 +73,7 @@ mod tests {
     #[ignore]
     fn tts_synth() {
         let home = std::env::var("HOME").unwrap();
-        let dir = PathBuf::from(home).join(".local/share/dev.roilan.roy-dot/models/tts-es-davefx-medium");
+        let dir = PathBuf::from(home).join(".local/share/claude-voice/models/tts-es-davefx-medium");
         let tts = Tts::new(&dir).expect("cargar modelo");
         let rate = tts.sample_rate();
         let samples = tts.synth("hola, como estas").expect("sintetizar");

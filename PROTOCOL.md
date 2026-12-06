@@ -4,11 +4,11 @@ The plugin (TypeScript mod) talks to `claude-voice-engine` (Rust). All engine ou
 
 ## `models status [--json]`
 One line:
-`{"type":"models","data_dir":"<path>","items":[{"id":"stt"|"tts"|"vad","name":"Parakeet TDT 0.6b v3 int8","path":"<path>"|null,"found":true,"size_mb":650,"url":"<download url>","source":"roy-bot"|"plugin"|"custom"|null}]}`
+`{"type":"models","data_dir":"<path>","items":[{"id":"stt"|"tts"|"vad","name":"Parakeet TDT 0.6b v3 int8","path":"<path>"|null,"found":true,"size_mb":650,"url":"<download url>","source":"plugin"|"custom"|null}]}`
 
 `size_mb` is always a number (MiB, 1 decimal): the on-disk size when `found`, the download size when not.
 
-Search order per model: `--stt/--tts/--vad` or env `CLAUDE_VOICE_STT_DIR` / `CLAUDE_VOICE_TTS_DIR` / `CLAUDE_VOICE_VAD_MODEL` (source `custom`), then `<data_dir>` (source `plugin`, `data_dir` = `$XDG_DATA_HOME` or `~/.local/share`, plus `/claude-voice/models`), then `~/.local/share/dev.roilan.roy-dot/models` (source `roy-bot`).
+Search order per model: `--stt/--tts/--vad` or env `CLAUDE_VOICE_STT_DIR` / `CLAUDE_VOICE_TTS_DIR` / `CLAUDE_VOICE_VAD_MODEL` (source `custom`), then `<data_dir>` (source `plugin`, `data_dir` = `$XDG_DATA_HOME` or `~/.local/share`, plus `/claude-voice/models`).
 Layout: stt = dir with encoder.int8.onnx, decoder.int8.onnx, joiner.int8.onnx, tokens.txt. tts = dir with one *.onnx, tokens.txt, espeak-ng-data/. vad = silero_vad.onnx file.
 
 ## `models download <stt|tts|vad> [--dir DIR]`

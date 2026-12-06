@@ -45,7 +45,7 @@ mod tests {
     #[ignore]
     fn stt_wav() {
         let home = std::env::var("HOME").expect("HOME is set");
-        let dir = Path::new(&home).join(".local/share/dev.roilan.roy-dot/models/parakeet-tdt-0.6b-v3-int8");
+        let dir = Path::new(&home).join(".local/share/claude-voice/models/parakeet-tdt-0.6b-v3-int8");
         let wave = sherpa_onnx::Wave::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/hola.wav"))
             .expect("the fixture reads");
         assert_eq!(wave.sample_rate(), 16_000);

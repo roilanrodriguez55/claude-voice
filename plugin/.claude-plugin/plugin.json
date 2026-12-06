@@ -1,7 +1,11 @@
 {
   "name": "voice-chat",
   "version": "0.1.0",
-  "description": "Conversacion de voz en tiempo real con Claude Code (comando /voz)",
+  "description": "Conversación de voz en tiempo real con Claude Code, con modelos locales (comando /voz)",
+  "author": { "name": "roilanrodriguez55" },
+  "homepage": "https://github.com/roilanrodriguez55/claude-voice",
+  "repository": "https://github.com/roilanrodriguez55/claude-voice",
   "license": "MIT",
+  "keywords": ["voice", "speech", "stt", "tts", "local"],
   "types": "./types/index.d.ts"
 }

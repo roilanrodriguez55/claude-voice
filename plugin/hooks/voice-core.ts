@@ -173,10 +173,17 @@ export const modelFlags = (a: VozArgs): string[] =>
   (['stt', 'tts', 'vad'] as const).flatMap(k => (a[k] ? [`--${k}`, a[k] as string] : []))
 
 /** Where to look for the engine, in order. */
-export function engineCandidates(env: string | undefined, path: string | undefined, root: string | undefined): string[] {
+export function engineCandidates(
+  env: string | undefined,
+  path: string | undefined,
+  root: string | undefined,
+  home?: string,
+): string[] {
   return [
     ...(env ? [env] : []),
     ...(path ?? '').split(':').filter(Boolean).map(d => `${d}/claude-voice-engine`),
+    // `cargo install` puts the binary in ~/.cargo/bin, which a GUI-launched PATH may lack
+    ...(home ? [`${home}/.cargo/bin/claude-voice-engine`, `${home}/.local/bin/claude-voice-engine`] : []),
     ...(root
       ? ['release', 'debug'].map(p => `${root}/../engine/target/${p}/claude-voice-engine`)
       : []),

@@ -1,5 +1,10 @@
 # voice-chat
 
-Mod de Claude Code para conversar por voz en tiempo real. El comando `/voz` activa el micro, transcribe lo que dices y lo envia como prompt; Claude llama a la herramienta `say` (`mcp__voice-chat__say`) con un resumen hablado de 1 o 2 frases, que el motor lee en voz alta sin escribirlo en el chat. `/voz off` apaga. Rutas propias de modelos: `/voz --stt DIR --tts DIR --vad FILE`.
+Mod de Claude Code para conversar por voz en tiempo real con modelos locales. Escribe `/voz` para activar el micro y `/voz off` para apagarlo. Claude responde en el chat y lee un resumen hablado de una o dos frases con su herramienta `say`.
 
-Requiere el motor Rust `claude-voice-engine` (`cd engine && cargo build --release`, o la variable `CLAUDE_VOICE_ENGINE`). Los modelos solo se descargan si pulsas el boton en el panel Voz.
+Necesita el motor Rust `claude-voice-engine`. La guía completa (requisitos, motor, modelos, uso y problemas frecuentes) está en el [README del repositorio](../README.md).
+
+```text
+cargo install --git https://github.com/roilanrodriguez55/claude-voice claude-voice-engine
+/plugin install voice-chat --marketplace roilanrodriguez55/claude-voice
+```

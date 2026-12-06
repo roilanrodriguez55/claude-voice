@@ -57,10 +57,12 @@ test('parseArgs and engineCandidates', async () => {
   expect(parseArgs('')).toEqual({ off: false })
   expect(parseArgs(' off ')).toEqual({ off: true })
   expect(parseArgs('--stt /a --vad /b.onnx')).toEqual({ off: false, stt: '/a', vad: '/b.onnx' })
-  expect(engineCandidates('/e', '/x:/y', '/r')).toEqual([
+  expect(engineCandidates('/e', '/x:/y', '/r', '/h')).toEqual([
     '/e',
     '/x/claude-voice-engine',
     '/y/claude-voice-engine',
+    '/h/.cargo/bin/claude-voice-engine',
+    '/h/.local/bin/claude-voice-engine',
     '/r/../engine/target/release/claude-voice-engine',
     '/r/../engine/target/debug/claude-voice-engine',
   ])
