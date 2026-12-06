@@ -152,6 +152,16 @@ claude plugin test plugin
 
 El audio de prueba necesita un poco de silencio al inicio, como un micrófono real: el VAD no detecta una frase que empieza en la primera muestra.
 
+## Releases
+
+Se hacen a mano desde tu máquina, sin CI. La versión vive en `engine/Cargo.toml` y `plugin/.claude-plugin/plugin.json`, y las notas salen de `CHANGELOG.md`.
+
+1. Agrega una sección `## X.Y.Z` al principio de `CHANGELOG.md` y haz commit.
+2. `scripts/release.sh X.Y.Z` sube la versión, compila el motor, corre los tests, empaqueta `dist/claude-voice-engine-vX.Y.Z-linux-x86_64.tar.gz` con su `.sha256`, hace el commit `chore: release vX.Y.Z` y crea el tag. No sube nada.
+3. Revisa `dist/` y publica con `scripts/release.sh X.Y.Z --publish`, o a mano: `git push origin HEAD vX.Y.Z && gh release create vX.Y.Z dist/*.tar.gz dist/*.sha256 --title vX.Y.Z --notes-file dist/notes.md`.
+
+El binario es para Linux x86_64 con glibc, compilado en la máquina que corre el script. Para otras plataformas, `cargo install` desde el repo.
+
 ## Agradecimientos
 
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (motor de inferencia), NVIDIA Parakeet, [Piper](https://github.com/rhasspy/piper) y [Silero VAD](https://github.com/snakers4/silero-vad).
