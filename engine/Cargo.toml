@@ -1,0 +1,16 @@
+[package]
+name = "claude-voice-engine"
+version = "0.1.0"
+edition = "2024"
+description = "Local voice engine (VAD, Parakeet STT, Piper TTS) for the claude-voice plugin"
+
+[dependencies]
+sherpa-onnx = "1.13.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "net", "fs", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

@@ -1,0 +1,7 @@
+{
+  "name": "voice-chat",
+  "version": "0.1.0",
+  "description": "Conversacion de voz en tiempo real con Claude Code (comando /voz)",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}
