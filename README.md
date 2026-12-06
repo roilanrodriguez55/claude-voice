@@ -61,7 +61,11 @@ Mientras la voz está activa siempre ves si el micrófono está abierto:
 
 ### Sensibilidad del micrófono
 
-El panel tiene una barra de nivel con botones `-` y `+` para ajustar el umbral, como el nivel de activación de voz de TeamSpeak. Lo que suene por debajo del umbral cuenta como silencio. Súbelo si el ruido o el eco activan la escucha y bájalo si no te detecta. Se aplica en vivo, pero no se guarda: al volver a activar `/voz` parte de 0.05.
+El panel tiene una barra de nivel con botones `-` y `+` para ajustar el umbral, como el nivel de activación de voz de TeamSpeak. Lo que suene por debajo del umbral cuenta como silencio. Súbelo si el ruido o el eco activan la escucha y bájalo si no te detecta. Se aplica en vivo y se guarda: al volver a activar `/voz` parte del último valor (0.05 la primera vez).
+
+### Pausa antes de responder
+
+Cuando dejas de hablar, el motor espera 500 ms de silencio antes de dar tu frase por terminada y enviarla. Si te corta a mitad de frase cuando haces pausas, súbelo con los botones `-` y `+` de "pausa" en el panel (de 100 en 100 ms, entre 100 y 5000), o al activar con `/voz --silence 800`. Se aplica en vivo y se guarda igual que el umbral. Con valores altos la respuesta tarda más en empezar.
 
 ### Rutas propias de modelos
 

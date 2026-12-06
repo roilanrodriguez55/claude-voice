@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
-  INITIAL, SAY, VOZ_PROMPT, createLineBuffer, engineCandidates, missing, parseArgs, parseEvent, reduce, sizeText, statusText,
+  INITIAL, SAY, VOZ_PROMPT, calibratedThreshold, levelBar, createLineBuffer, engineCandidates, missing, parseArgs, parseEvent, reduce, sizeText, statusText,
 } from './voice-core'
 import type { VoiceState } from './voice-core'
 
@@ -57,6 +57,7 @@ test('parseArgs and engineCandidates', async () => {
   expect(parseArgs('')).toEqual({ off: false })
   expect(parseArgs(' off ')).toEqual({ off: true })
   expect(parseArgs('--stt /a --vad /b.onnx')).toEqual({ off: false, stt: '/a', vad: '/b.onnx' })
+  expect(parseArgs('--silence 800')).toEqual({ off: false, silence: 800 })
   expect(engineCandidates('/e', '/x:/y', '/r', '/h')).toEqual([
     '/e',
     '/x/claude-voice-engine',
@@ -66,4 +67,11 @@ test('parseArgs and engineCandidates', async () => {
     '/r/../engine/target/release/claude-voice-engine',
     '/r/../engine/target/debug/claude-voice-engine',
   ])
+})
+
+test('calibratedThreshold sits above the noise and levelBar marks the threshold', async () => {
+  expect(calibratedThreshold(0)).toBe(0.02)
+  expect(calibratedThreshold(0.1)).toBe(0.17)
+  expect(calibratedThreshold(1)).toBe(1)
+  expect(levelBar(0, 10, 0.5)).toBe('░░░░░│░░░░')
 })

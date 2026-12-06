@@ -8,12 +8,13 @@ pub const WINDOW: usize = 512;
 pub struct Vad(VoiceActivityDetector);
 
 impl Vad {
-    pub fn new(model: &Path) -> Result<Vad, String> {
+    /// `silence_s` is how long you must stay quiet before the phrase counts as finished.
+    pub fn new(model: &Path, silence_s: f32) -> Result<Vad, String> {
         let config = VadModelConfig {
             silero_vad: SileroVadModelConfig {
                 model: Some(model.display().to_string()),
                 threshold: 0.5,
-                min_silence_duration: 0.5,
+                min_silence_duration: silence_s,
                 min_speech_duration: 0.25,
                 window_size: WINDOW as i32,
                 ..Default::default()
@@ -52,7 +53,7 @@ mod tests {
     fn vad_silence() {
         let home = std::env::var("HOME").expect("HOME is set");
         let model = Path::new(&home).join(".local/share/claude-voice/models/silero_vad.onnx");
-        let vad = Vad::new(&model).expect("the VAD model loads");
+        let vad = Vad::new(&model, 0.5).expect("the VAD model loads");
         let silence = vec![0.0f32; 32_000];
         for chunk in silence.chunks(WINDOW) {
             assert!(vad.accept(chunk).is_none());

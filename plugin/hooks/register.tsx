@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import {
   INITIAL,
   SAY,
+  calibratedThreshold,
   VOZ_PROMPT,
   clampThreshold,
   createLineBuffer,
@@ -36,6 +37,8 @@ let flags: string[] = []
 let lastArgs: VozArgs = { off: false }
 let isActive = false // serve child alive: speak, compose and events apply
 let spoke = false // the main turn called say
+let silenceMs = 500 // quiet time that ends a phrase; kept outside the state, like lastArgs
+let noiseMax: number | null = null // loudest level heard while calibrating, null when not calibrating
 
 function set($: $, next: VoiceState) {
   cur = next
@@ -94,8 +97,15 @@ async function status($: $) {
   return ev.items
 }
 
+/** Threshold and pause survive between sessions in the plugin's own store. */
+const save = ($: $) => $.store.set('settings', { threshold: cur.threshold, silence: silenceMs }).catch(() => {})
+
 async function start($: $, args: VozArgs) {
   lastArgs = args
+  const saved = (await $.store.get('settings').catch(() => undefined)) as { threshold?: number; silence?: number } | undefined
+  if (typeof saved?.threshold === 'number') cur = { ...cur, threshold: clampThreshold(saved.threshold) }
+  if (typeof saved?.silence === 'number') silenceMs = Math.min(5000, Math.max(100, saved.silence))
+  if (args.silence) silenceMs = Math.min(5000, Math.max(100, args.silence))
   flags = modelFlags(args)
   set($, { ...INITIAL, threshold: cur.threshold, phase: 'loading' })
   const items = await status($)
@@ -112,6 +122,7 @@ async function start($: $, args: VozArgs) {
     engine, 'serve', '--socket', sock,
     '--stt', path('stt'), '--tts', path('tts'), '--vad', path('vad'),
     '--threshold', String(cur.threshold),
+    '--silence', String(silenceMs),
   ]
   isActive = true
   set($, { ...cur, models: items, phase: 'loading' })
@@ -152,6 +163,7 @@ async function run($: $, argv: string[]) {
 }
 
 async function onEvent($: $, ev: EngineEvent) {
+  if (ev.type === 'level' && noiseMax !== null) noiseMax = Math.max(noiseMax, ev.v)
   set($, reduce(cur, ev))
   if (ev.type === 'error') $.ui.toast(`Voz: ${ev.message}`, { timeoutMs: 8000 })
   if (ev.type === 'barge_in' && mainTurn) await $.turn.abort({ turnId: mainTurn })
@@ -293,6 +305,23 @@ export const register: Register = on => {
     const bump = async (d: number) => {
       const v = clampThreshold(cur.threshold + d)
       set($, { ...cur, threshold: v })
+      void save($)
+      if (isActive) await send($, { cmd: 'set_threshold', v }).catch(() => {})
+    }
+    const bumpSilence = async (d: number) => {
+      silenceMs = Math.min(5000, Math.max(100, silenceMs + d))
+      set($, { ...cur }) // redraw the panel
+      void save($)
+      if (isActive) await send($, { cmd: 'set_silence', v: silenceMs }).catch(() => {})
+    }
+    const calibrate = async () => {
+      $.ui.toast('Calibrando: quedate en silencio 2 segundos', { timeoutMs: 2500 })
+      noiseMax = 0
+      await $.clock.sleep(2000)
+      const v = calibratedThreshold(noiseMax ?? 0)
+      noiseMax = null
+      set($, { ...cur, threshold: v })
+      void save($)
       if (isActive) await send($, { cmd: 'set_threshold', v }).catch(() => {})
     }
     const todo = missing(s.models)
@@ -328,11 +357,18 @@ export const register: Register = on => {
         {s.phase === 'downloading' && <Button key="cancel-dl" label="Cancelar descarga" onPress={() => stop($)} />}
         {isActive && (
           <Box flexDirection="column">
-            <Text>Nivel {levelBar(s.level)}</Text>
+            <Text>Nivel {levelBar(s.level, 20, s.threshold)} {s.level.toFixed(2)}</Text>
             <Box>
               <Button key="down" label="-" onPress={() => bump(-0.01)} />
               <Text> umbral {s.threshold.toFixed(2)} </Text>
               <Button key="up" label="+" onPress={() => bump(0.01)} />
+              <Text> </Text>
+              <Button key="calibrate" label="Calibrar" onPress={() => calibrate().catch(err => fail($, errText(err)))} />
+            </Box>
+            <Box>
+              <Button key="silence-down" label="-" onPress={() => bumpSilence(-100)} />
+              <Text> pausa {silenceMs} ms </Text>
+              <Button key="silence-up" label="+" onPress={() => bumpSilence(100)} />
             </Box>
             {s.lastUser !== '' && <Text dimColor>Ultima frase: {s.lastUser}</Text>}
           </Box>

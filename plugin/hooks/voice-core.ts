@@ -151,9 +151,9 @@ export function missing(items: readonly ModelItem[]) {
   }
 }
 
-export type VozArgs = { off: boolean; stt?: string; tts?: string; vad?: string }
+export type VozArgs = { off: boolean; stt?: string; tts?: string; vad?: string; silence?: number }
 
-/** `/voz`, `/voz off`, `/voz --stt DIR --tts DIR --vad FILE`. shortcut: paths with spaces are not supported, quote support if asked. */
+/** `/voz`, `/voz off`, `/voz --stt DIR --tts DIR --vad FILE`, `/voz --silence MS`. shortcut: paths with spaces are not supported, quote support if asked. */
 export function parseArgs(args: string): VozArgs {
   const t = args.trim().split(/\s+/).filter(Boolean)
   const out: VozArgs = { off: t[0] === 'off' }
@@ -162,6 +162,9 @@ export function parseArgs(args: string): VozArgs {
     const v = t[i + 1]
     if ((k === '--stt' || k === '--tts' || k === '--vad') && v) {
       out[k.slice(2) as 'stt' | 'tts' | 'vad'] = v
+      i++
+    } else if (k === '--silence' && Number.isFinite(Number(v))) {
+      out.silence = Number(v)
       i++
     }
   }
@@ -192,10 +195,16 @@ export function engineCandidates(
 
 export const clampThreshold = (v: number): number => Math.min(1, Math.max(0, Math.round(v * 100) / 100))
 
-export const levelBar = (v: number, width = 20): string => {
+/** Level bar; `mark` (0..1) puts a │ where the threshold is, so the gate line is visible. */
+export const levelBar = (v: number, width = 20, mark?: number): string => {
   const n = Math.round(Math.min(1, Math.max(0, v)) * width)
-  return '█'.repeat(n) + '░'.repeat(width - n)
+  const bar = ('█'.repeat(n) + '░'.repeat(width - n)).split('')
+  if (mark !== undefined) bar[Math.min(width - 1, Math.round(Math.min(1, Math.max(0, mark)) * width))] = '│'
+  return bar.join('')
 }
+
+/** Threshold just above the loudest background level heard while calibrating. */
+export const calibratedThreshold = (noiseMax: number): number => clampThreshold(noiseMax * 1.5 + 0.02)
 
 /** Full name the model calls: the tool `say` registered by this mod. */
 export const SAY = 'mcp__voice-chat__say'

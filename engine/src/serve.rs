@@ -57,11 +57,17 @@ fn gate(level: f32, threshold: f32, hold: &mut u32) -> bool {
     *hold > 0
 }
 
+/// Quiet time that ends a phrase, in seconds; 100 ms to 5 s.
+fn silence_secs(ms: f32) -> f32 {
+    ms.clamp(100.0, 5000.0) / 1000.0
+}
+
 #[derive(Debug, PartialEq)]
 enum Cmd {
     Speak(String),
     StopSpeech,
     SetThreshold(f32),
+    SetSilence(f32),
     Shutdown,
 }
 
@@ -71,6 +77,7 @@ fn parse_cmd(line: &str) -> Result<Cmd, String> {
         Some("speak") => v["text"].as_str().map(|t| Cmd::Speak(t.into())).ok_or("speak needs text".into()),
         Some("stop_speech") => Ok(Cmd::StopSpeech),
         Some("set_threshold") => v["v"].as_f64().map(|t| Cmd::SetThreshold(t as f32)).ok_or("set_threshold needs v".into()),
+        Some("set_silence") => v["v"].as_f64().map(|t| Cmd::SetSilence(t as f32)).ok_or("set_silence needs v".into()),
         Some("shutdown") => Ok(Cmd::Shutdown),
         _ => Err("unknown cmd".into()),
     }
@@ -198,8 +205,11 @@ async fn speaker(
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
             if ep == epoch.load(SeqCst) {
+                // stop() kills the player on barge-in, which breaks the pipe mid-write: not an error.
                 if let Err(e) = player.play(samples).await {
-                    emit(json!({"type": "error", "message": e.to_string()}));
+                    if ep == epoch.load(SeqCst) {
+                        emit(json!({"type": "error", "message": e.to_string()}));
+                    }
                 }
             }
         }
@@ -241,6 +251,7 @@ pub async fn run(args: &[String]) -> i32 {
         return 2;
     };
     let mut threshold: f32 = flag(args, "--threshold").and_then(|t| t.parse().ok()).unwrap_or(0.05);
+    let silence_ms = flag(args, "--silence").and_then(|t| t.parse::<f32>().ok()).unwrap_or(500.0);
     let input_wav = flag(args, "--input-wav");
     let exit_after_input = args.iter().any(|a| a == "--exit-after-input");
     let no_audio_out = args.iter().any(|a| a == "--no-audio-out");
@@ -256,10 +267,11 @@ pub async fn run(args: &[String]) -> i32 {
             return 1;
         }
     };
+    let vad_load = vad_p.clone();
     let load = tokio::task::spawn_blocking(move || -> Result<_, String> {
-        Ok((Vad::new(&vad_p)?, Stt::new(&stt_p)?, Tts::new(&tts_p)?))
+        Ok((Vad::new(&vad_load, silence_secs(silence_ms))?, Stt::new(&stt_p)?, Tts::new(&tts_p)?))
     });
-    let (vad, stt, tts) = match load.await {
+    let (mut vad, stt, tts) = match load.await {
         Ok(Ok(m)) => m,
         Ok(Err(message)) => {
             emit(json!({"type": "error", "message": message}));
@@ -336,6 +348,11 @@ pub async fn run(args: &[String]) -> i32 {
                         }
                     }
                     Some(Cmd::SetThreshold(v)) => threshold = v.clamp(0.0, 1.0),
+                    // A new detector: the phrase in progress, if any, is dropped.
+                    Some(Cmd::SetSilence(ms)) => match Vad::new(&vad_p, silence_secs(ms)) {
+                        Ok(v) => vad = v,
+                        Err(message) => emit(json!({"type": "error", "message": message})),
+                    },
                     Some(Cmd::Shutdown) | None => break,
                 }
                 continue;
@@ -448,6 +465,8 @@ mod tests {
     fn parses_commands() {
         assert_eq!(parse_cmd(r#"{"cmd":"speak","text":"hi"}"#), Ok(Cmd::Speak("hi".into())));
         assert_eq!(parse_cmd(r#"{"cmd":"set_threshold","v":0.1}"#), Ok(Cmd::SetThreshold(0.1)));
+        assert_eq!(parse_cmd(r#"{"cmd":"set_silence","v":800}"#), Ok(Cmd::SetSilence(800.0)));
+        assert_eq!(silence_secs(10.0), 0.1);
         assert_eq!(parse_cmd(r#"{"cmd":"shutdown"}"#), Ok(Cmd::Shutdown));
         assert!(parse_cmd(r#"{"cmd":"speak"}"#).is_err());
         assert!(parse_cmd("nope").is_err());
