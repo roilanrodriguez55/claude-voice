@@ -9,7 +9,7 @@ One line:
 `size_mb` is always a number (MiB, 1 decimal): the on-disk size when `found`, the download size when not.
 
 Search order per model: `--stt/--tts/--vad` or env `CLAUDE_VOICE_STT_DIR` / `CLAUDE_VOICE_TTS_DIR` / `CLAUDE_VOICE_VAD_MODEL` (source `custom`), then `<data_dir>` (source `plugin`, `data_dir` = `$XDG_DATA_HOME` or `~/.local/share`, plus `/claude-voice/models`).
-Layout: stt = dir with encoder.int8.onnx, decoder.int8.onnx, joiner.int8.onnx, tokens.txt. tts = dir with one *.onnx, tokens.txt, espeak-ng-data/. vad = silero_vad.onnx file.
+Layout: stt = dir with encoder.int8.onnx, decoder.int8.onnx, joiner.int8.onnx, tokens.txt. tts = dir with duration_predictor, text_encoder, vector_estimator, vocoder (each `.onnx` or `.int8.onnx`), tts.json, unicode_indexer.bin, voice.bin. vad = silero_vad.onnx file.
 
 ## `models download <stt|tts|vad> [--dir DIR]`
 Downloads into `DIR` (default `<data_dir>`), never without being called explicitly. Streams
@@ -23,6 +23,7 @@ Loads the models, opens the mic (or reads `--input-wav` 16 kHz mono instead; wit
 - `{"type":"level","v":0.0-1.0}` (about 15 per second, the level before the gate)
 - `{"type":"user","text":"..."}` a transcribed phrase
 - `{"type":"barge_in"}` the user spoke over the engine's own speech; playback is already stopped
+- `{"type":"echo_dropped","why":"window"|"text","text"?}` a phrase was discarded as the engine's own echo: it began while the engine spoke or within 1.2 s after (`window`), or its words match what was just said (`text`, with the transcript)
 - `{"type":"speech_done"}` the queued speech finished playing
 - `{"type":"error","message":"..."}`
 End of phrase: `--silence MS` (default 500, clamped to 100..5000) is the quiet time after which the VAD closes a phrase. Voice gate: below `threshold` (same 0..1 scale as `level`) the audio counts as silence, with a 320 ms hold. Echo cancel through PipeWire `module-echo-cancel` when it loads. While speaking, 8 consecutive speech chunks, or a phrase the VAD closes, stop playback and emit `barge_in` (no VAD reset, the phrase is kept and emitted as `user`).

@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
+use crate::tts::onnx;
+
 const MB: f64 = 1_048_576.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -37,7 +39,7 @@ impl Kind {
     fn name(self) -> &'static str {
         match self {
             Kind::Stt => "Parakeet TDT 0.6b v3 int8",
-            Kind::Tts => "Piper ES davefx medium",
+            Kind::Tts => "Supertonic 3 (voz M1)",
             Kind::Vad => "Silero VAD",
         }
     }
@@ -46,17 +48,17 @@ impl Kind {
     fn entry(self) -> &'static str {
         match self {
             Kind::Stt => "parakeet-tdt-0.6b-v3-int8",
-            Kind::Tts => "tts-es-davefx-medium",
+            Kind::Tts => "tts-supertonic-3",
             Kind::Vad => "silero_vad.onnx",
         }
     }
 
     /// Download size in MiB, shown when the model is not installed. stt and tts come from the
-    /// Content-Length of their archives (487211443 B and 67184952 B); vad is the given size.
+    /// Content-Length of their archives (487211443 B and 128774318 B); vad is the given size.
     fn download_mb(self) -> f64 {
         match self {
             Kind::Stt => 464.6,
-            Kind::Tts => 64.1,
+            Kind::Tts => 122.8,
             Kind::Vad => 0.6,
         }
     }
@@ -64,7 +66,7 @@ impl Kind {
     fn url(self) -> &'static str {
         match self {
             Kind::Stt => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
-            Kind::Tts => "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-davefx-medium.tar.bz2",
+            Kind::Tts => "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
             Kind::Vad => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
         }
     }
@@ -76,11 +78,10 @@ impl Kind {
                 .iter()
                 .all(|f| p.join(f).is_file()),
             Kind::Tts => {
-                p.join("tokens.txt").is_file()
-                    && p.join("espeak-ng-data").is_dir()
-                    && fs::read_dir(p).is_ok_and(|rd| {
-                        rd.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".onnx")).count() == 1
-                    })
+                ["duration_predictor", "text_encoder", "vector_estimator", "vocoder"]
+                    .iter()
+                    .all(|f| onnx(p, f).is_file())
+                    && ["tts.json", "unicode_indexer.bin", "voice.bin"].iter().all(|f| p.join(f).is_file())
             }
         }
     }
@@ -350,7 +351,7 @@ mod tests {
     fn size_mb_is_always_a_number() {
         let base = scratch("size");
         assert_eq!(size_mb(Kind::Stt, None), 464.6);
-        assert_eq!(size_mb(Kind::Tts, None), 64.1);
+        assert_eq!(size_mb(Kind::Tts, None), 122.8);
         let vad = base.join("silero_vad.onnx");
         fs::write(&vad, vec![0u8; 2 * 1_048_576]).unwrap();
         assert_eq!(size_mb(Kind::Vad, Some(&vad)), 2.0);
@@ -358,15 +359,14 @@ mod tests {
     }
 
     #[test]
-    fn tts_needs_exactly_one_onnx() {
+    fn tts_accepts_plain_or_int8_onnx() {
         let base = scratch("tts");
         let dir = base.join("tts");
-        fs::create_dir_all(dir.join("espeak-ng-data")).unwrap();
-        fs::write(dir.join("tokens.txt"), b"x").unwrap();
-        fs::write(dir.join("a.onnx"), b"x").unwrap();
-        assert!(Kind::Tts.is_complete(&dir));
-        fs::write(dir.join("b.onnx"), b"x").unwrap();
+        write_stt(&dir, &["duration_predictor.onnx", "text_encoder.int8.onnx", "vector_estimator.onnx"]);
+        write_stt(&dir, &["tts.json", "unicode_indexer.bin", "voice.bin"]);
         assert!(!Kind::Tts.is_complete(&dir));
+        write_stt(&dir, &["vocoder.int8.onnx"]);
+        assert!(Kind::Tts.is_complete(&dir));
         let _ = fs::remove_dir_all(&base);
     }
 

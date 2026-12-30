@@ -4,7 +4,7 @@ Conversación de voz en tiempo real con Claude Code, en la terminal y sin servic
 
 Hablas, el plugin transcribe tu voz en tu máquina y envía el texto a Claude Code como si lo hubieras escrito. Cuando Claude termina, lee en voz alta un resumen de una o dos frases y no lo escribe en el chat. Todo el audio (detección de voz, reconocimiento y síntesis) corre en local con modelos ligeros y en CPU.
 
-> English TL;DR: a Claude Code mod (`/voz`) plus a small Rust engine that gives Claude Code a local, offline voice loop: Silero VAD, NVIDIA Parakeet speech-to-text and a Piper voice, all through sherpa-onnx. Spanish only for now, Linux only.
+> English TL;DR: a Claude Code mod (`/voz`) plus a small Rust engine that gives Claude Code a local, offline voice loop: Silero VAD, NVIDIA Parakeet speech-to-text and a Supertonic voice, all through sherpa-onnx. Spanish only for now, Linux only.
 
 ## Qué incluye
 
@@ -70,7 +70,7 @@ Cuando dejas de hablar, el motor espera 500 ms de silencio antes de dar tu frase
 ### Rutas propias de modelos
 
 ```text
-/voz --stt /ruta/parakeet --tts /ruta/piper --vad /ruta/silero_vad.onnx
+/voz --stt /ruta/parakeet --tts /ruta/supertonic --vad /ruta/silero_vad.onnx
 ```
 
 Las rutas no pueden llevar espacios. También sirven las variables `CLAUDE_VOICE_STT_DIR`, `CLAUDE_VOICE_TTS_DIR` y `CLAUDE_VOICE_VAD_MODEL`.
@@ -80,7 +80,7 @@ Las rutas no pueden llevar espacios. También sirven las variables `CLAUDE_VOICE
 | Modelo | Para qué | Descarga | Origen |
 |---|---|---|---|
 | NVIDIA Parakeet TDT 0.6b v3 (int8) | Voz a texto, multilingüe | ~465 MB | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) |
-| Piper `es_ES-davefx-medium` | Texto a voz, español | ~64 MB | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) |
+| Supertonic 3 int8 (voz M1) | Texto a voz, español | ~123 MB | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) |
 | Silero VAD | Detectar cuándo hablas | ~0.6 MB | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) |
 
 Se guardan en `${XDG_DATA_HOME:-~/.local/share}/claude-voice/models`. Revisa la licencia de cada modelo antes de redistribuirlos: este repositorio no los incluye.
@@ -99,7 +99,7 @@ micrófono ─► parec ─► [umbral] ─► Silero VAD ─► Parakeet ─►
                                                                  │
         Claude Code  ◄── $.prompt.submit ◄───────────────────────┘  (plugin)
              │
-             └─► herramienta say ─► engine send speak ─► Piper ─► pacat ─► altavoces
+             └─► herramienta say ─► engine send speak ─► Supertonic ─► pacat ─► altavoces
 ```
 
 - El mod arranca `claude-voice-engine serve` y lee sus eventos (una línea JSON por línea). Le da órdenes con `claude-voice-engine send '<json>'` a través de un socket Unix.
@@ -164,7 +164,7 @@ El binario es para Linux x86_64 con glibc, compilado en la máquina que corre el
 
 ## Agradecimientos
 
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (motor de inferencia), NVIDIA Parakeet, [Piper](https://github.com/rhasspy/piper) y [Silero VAD](https://github.com/snakers4/silero-vad).
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (motor de inferencia), NVIDIA Parakeet, [Supertonic](https://github.com/supertone-inc/supertonic) y [Silero VAD](https://github.com/snakers4/silero-vad).
 
 ## Licencia
 

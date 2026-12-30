@@ -26,6 +26,8 @@ tag="v$version"
 git rev-parse "$tag" >/dev/null 2>&1 && { echo "tag $tag already exists" >&2; exit 1; }
 grep -q "^## $version\b" CHANGELOG.md || { echo "add a '## $version' section to CHANGELOG.md first" >&2; exit 1; }
 
+scripts/bench.sh # voice off must not call `say`; costs tokens
+
 if [ "$version" != "$current" ]; then
   sed -i "0,/^version = \".*\"/s//version = \"$version\"/" engine/Cargo.toml
   sed -i "s/\"version\": \".*\"/\"version\": \"$version\"/" plugin/.claude-plugin/plugin.json

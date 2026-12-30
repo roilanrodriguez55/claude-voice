@@ -2,7 +2,7 @@
 name = "claude-voice-engine"
 version = "0.1.0"
 edition = "2024"
-description = "Local voice engine (VAD, Parakeet STT, Piper TTS) for the claude-voice plugin"
+description = "Local voice engine (VAD, Parakeet STT, Supertonic TTS) for the claude-voice plugin"
 
 [dependencies]
 sherpa-onnx = "1.13.8"

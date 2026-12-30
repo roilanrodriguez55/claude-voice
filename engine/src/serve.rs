@@ -62,6 +62,49 @@ fn silence_secs(ms: f32) -> f32 {
     ms.clamp(100.0, 5000.0) / 1000.0
 }
 
+/// Time after Claude stops talking in which a phrase that began is still taken as its echo
+/// (speaker and Bluetooth latency, room reverb).
+const ECHO_TAIL: Duration = Duration::from_millis(1200);
+
+/// True when a phrase that just closed began while Claude spoke or within `ECHO_TAIL` after.
+/// The start is the close minus the phrase length minus the closing silence, so a late close
+/// (the VAD waits `silence` secs) does not hide an echo.
+fn in_echo_window(seg_secs: f32, silence: f32, since_busy: Option<Duration>) -> bool {
+    since_busy.is_some_and(|s| s.as_secs_f32() < seg_secs + silence + ECHO_TAIL.as_secs_f32())
+}
+/// How long a spoken sentence is remembered for echo matching.
+const ECHO_MEMORY: Duration = Duration::from_secs(30);
+
+fn words(s: &str) -> Vec<String> {
+    let plain: String = s
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' => 'a',
+            'é' => 'e',
+            'í' => 'i',
+            'ó' => 'o',
+            'ú' | 'ü' => 'u',
+            'ñ' => 'n',
+            c if c.is_alphanumeric() => c,
+            _ => ' ',
+        })
+        .collect();
+    plain.split_whitespace().map(String::from).collect()
+}
+
+/// True when most words of `text` were said by Claude in the last `ECHO_MEMORY`.
+/// shortcut: texts under 3 words are never echo (a lone "si" is a real answer), upgrade if short echoes leak.
+fn is_echo(text: &str, spoken: &[(Instant, String)]) -> bool {
+    let heard = words(text);
+    if heard.len() < 3 {
+        return false;
+    }
+    let said: Vec<String> = spoken.iter().filter(|(t, _)| t.elapsed() <= ECHO_MEMORY).flat_map(|(_, s)| words(s)).collect();
+    let hits = heard.iter().filter(|w| said.contains(w)).count();
+    hits as f32 >= heard.len() as f32 * 0.7
+}
+
 #[derive(Debug, PartialEq)]
 enum Cmd {
     Speak(String),
@@ -179,13 +222,13 @@ impl Speech {
     }
 }
 
-async fn speaker(
+/// Synthesizes sentences in order, up to two ahead of playback, so the next one is ready
+/// when the current one ends (no gap between sentences).
+async fn synthesizer(
     mut rx: mpsc::UnboundedReceiver<(u64, String)>,
     tts: Arc<Tts>,
     epoch: Arc<AtomicU64>,
-    pending: Arc<AtomicUsize>,
-    player: Arc<Player>,
-    no_audio_out: bool,
+    out: mpsc::Sender<(u64, Vec<f32>)>,
 ) {
     while let Some((ep, sentence)) = rx.recv().await {
         if ep != epoch.load(SeqCst) {
@@ -200,6 +243,23 @@ async fn speaker(
             }
             Err(_) => Vec::new(),
         };
+        if out.send((ep, samples)).await.is_err() {
+            break;
+        }
+    }
+}
+
+async fn speaker(
+    mut rx: mpsc::Receiver<(u64, Vec<f32>)>,
+    epoch: Arc<AtomicU64>,
+    pending: Arc<AtomicUsize>,
+    player: Arc<Player>,
+    no_audio_out: bool,
+) {
+    while let Some((ep, samples)) = rx.recv().await {
+        if ep != epoch.load(SeqCst) {
+            continue;
+        }
         if !no_audio_out && !samples.is_empty() {
             while player.is_playing() && ep == epoch.load(SeqCst) {
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -256,7 +316,7 @@ pub async fn run(args: &[String]) -> i32 {
     let exit_after_input = args.iter().any(|a| a == "--exit-after-input");
     let no_audio_out = args.iter().any(|a| a == "--no-audio-out");
     let stt_p = model_path(args, "--stt", "CLAUDE_VOICE_STT_DIR", "claude-voice/models/parakeet-tdt-0.6b-v3-int8");
-    let tts_p = model_path(args, "--tts", "CLAUDE_VOICE_TTS_DIR", "claude-voice/models/tts-es-davefx-medium");
+    let tts_p = model_path(args, "--tts", "CLAUDE_VOICE_TTS_DIR", "claude-voice/models/tts-supertonic-3");
     let vad_p = model_path(args, "--vad", "CLAUDE_VOICE_VAD_MODEL", "claude-voice/models/silero_vad.onnx");
 
     state("loading");
@@ -319,7 +379,9 @@ pub async fn run(args: &[String]) -> i32 {
 
     let (sp_tx, sp_rx) = mpsc::unbounded_channel();
     let speech = Speech { tx: sp_tx, epoch: Arc::default(), pending: Arc::default(), player: player.clone() };
-    tokio::spawn(speaker(sp_rx, tts, speech.epoch.clone(), speech.pending.clone(), player, no_audio_out));
+    let (pcm_tx, pcm_rx) = mpsc::channel(2);
+    tokio::spawn(synthesizer(sp_rx, tts, speech.epoch.clone(), pcm_tx));
+    tokio::spawn(speaker(pcm_rx, speech.epoch.clone(), speech.pending.clone(), player, no_audio_out));
 
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
     emit(json!({"type": "ready"}));
@@ -327,6 +389,9 @@ pub async fn run(args: &[String]) -> i32 {
 
     let (mut run, mut hold, mut last_level) = (0u32, 0u32, Instant::now());
     let silence = vec![0.0f32; WINDOW];
+    let mut spoken: Vec<(Instant, String)> = Vec::new();
+    let (mut last_busy, mut barged) = (None::<Instant>, false);
+    let mut silence_s = silence_secs(silence_ms);
     loop {
         if STDOUT_BROKEN.load(SeqCst) {
             break;
@@ -341,7 +406,11 @@ pub async fn run(args: &[String]) -> i32 {
             },
             cmd = cmd_rx.recv() => {
                 match cmd {
-                    Some(Cmd::Speak(t)) => speech.speak(&t),
+                    Some(Cmd::Speak(t)) => {
+                        spoken.retain(|(at, _)| at.elapsed() <= ECHO_MEMORY);
+                        spoken.push((Instant::now(), t.clone()));
+                        speech.speak(&t);
+                    }
                     Some(Cmd::StopSpeech) => {
                         if speech.stop() {
                             state("listening");
@@ -350,7 +419,10 @@ pub async fn run(args: &[String]) -> i32 {
                     Some(Cmd::SetThreshold(v)) => threshold = v.clamp(0.0, 1.0),
                     // A new detector: the phrase in progress, if any, is dropped.
                     Some(Cmd::SetSilence(ms)) => match Vad::new(&vad_p, silence_secs(ms)) {
-                        Ok(v) => vad = v,
+                        Ok(v) => {
+                            vad = v;
+                            silence_s = silence_secs(ms);
+                        }
                         Err(message) => emit(json!({"type": "error", "message": message})),
                     },
                     Some(Cmd::Shutdown) | None => break,
@@ -377,13 +449,23 @@ pub async fn run(args: &[String]) -> i32 {
         // Voice over the speech interrupts it: sustained speech, or a phrase the VAD closed.
         // No vad.reset(): the captured phrase is kept and transcribed below.
         let busy = speech.busy();
+        if busy {
+            last_busy = Some(Instant::now());
+        }
         if barge_in(busy, &mut run, vad.is_speech()) || (busy && segment.is_some()) {
             speech.stop();
+            barged = true;
             emit(json!({"type": "barge_in"}));
             state("listening");
         }
 
         let Some(segment) = segment else { continue };
+        // A phrase that began while or just after Claude spoke, with no barge-in, is its echo.
+        let was_barge = std::mem::take(&mut barged);
+        if !was_barge && in_echo_window(segment.len() as f32 / 16_000.0, silence_s, last_busy.map(|t| t.elapsed())) {
+            emit(json!({"type": "echo_dropped", "why": "window"}));
+            continue;
+        }
         state("transcribing");
         let stt = stt.clone();
         let text = match tokio::task::spawn_blocking(move || stt.transcribe(&segment)).await {
@@ -394,7 +476,9 @@ pub async fn run(args: &[String]) -> i32 {
             }
             Err(_) => String::new(),
         };
-        if !text.is_empty() {
+        if is_echo(&text, &spoken) {
+            emit(json!({"type": "echo_dropped", "why": "text", "text": text}));
+        } else if !text.is_empty() {
             emit(json!({"type": "user", "text": text}));
         }
         state(if speech.busy() { "speaking" } else { "listening" });
@@ -459,6 +543,24 @@ mod tests {
         assert!(barge_in(true, &mut run, true));
         assert!(!barge_in(true, &mut run, false));
         assert!(!barge_in(false, &mut run, true));
+    }
+
+    #[test]
+    fn echo_matches_recent_speech_only() {
+        let spoken = vec![(Instant::now(), "Listo, ya corregí el error del archivo.".to_string())];
+        assert!(is_echo("ya corregi el error del archivo", &spoken));
+        assert!(!is_echo("ahora abre otro archivo distinto por favor", &spoken));
+        assert!(!is_echo("si", &spoken));
+        assert!(!is_echo("ya corregi el error", &[]));
+    }
+
+    #[test]
+    fn echo_window_uses_phrase_start_not_close() {
+        let s = |x: f32| Some(Duration::from_secs_f32(x));
+        assert!(!in_echo_window(1.5, 0.5, None)); // Claude never spoke
+        assert!(in_echo_window(1.5, 0.5, s(0.8))); // echo of the last sentence, closed 0.8 s after the end
+        assert!(in_echo_window(1.0, 0.5, s(2.5))); // began 1.0 s after the end: inside the 1.2 s tail
+        assert!(!in_echo_window(1.0, 0.5, s(3.5))); // began 2.0 s after the end: a real reply
     }
 
     #[test]

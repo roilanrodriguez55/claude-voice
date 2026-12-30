@@ -22,6 +22,19 @@ import type { EngineEvent, VoiceState, VozArgs } from './voice-core'
 
 type $ = EngineInterface
 
+// Registered by /voz only, so the model never sees it while voice was never turned on.
+const SAY_TOOL = {
+  name: 'say',
+  description:
+    'SOLO para una conversacion de voz activa (/voz): habla en voz alta un resumen de 1 o 2 frases en español, sin codigo ni rutas. Si la voz no esta activa no la llames, aunque aparezca disponible.',
+  inputSchema: {
+    type: 'object',
+    properties: { text: { type: 'string', description: 'Resumen hablado de 1 o 2 frases en español' } },
+    required: ['text'],
+  },
+  isDeferred: false,
+}
+
 const PANE = 'voz'
 const ui = atom({ plugin: 'voice-chat', key: 'ui' } as const, INITIAL)
 
@@ -207,23 +220,13 @@ export const register: Register = on => {
       description: 'Conversacion de voz con Claude (/voz off apaga)',
       argumentHint: '[off] [--stt DIR --tts DIR --vad FILE]',
     })
-    await $.tool.register({
-      name: 'say',
-      description: 'Habla en voz alta un resumen de 1 o 2 frases en español, sin codigo ni rutas.',
-      inputSchema: {
-        type: 'object',
-        properties: { text: { type: 'string', description: 'Resumen hablado de 1 o 2 frases en español' } },
-        required: ['text'],
-      },
-      isDeferred: false,
-    })
     return next(e)
   })
 
   // tool.call answers before the permission check: speaking is harmless and a dialog per turn would break the voice flow.
   on('tool.call', { tool: SAY }, async ($, e) => {
     spoke = true
-    if (!isActive) return { result: 'La voz esta apagada, no se hablo nada.' }
+    if (!isActive) return { result: 'La voz esta apagada, no se hablo nada. No vuelvas a llamar say.' }
     try {
       await send($, { cmd: 'speak', text: String(e.text ?? '') })
       return { result: 'ok' }
@@ -251,6 +254,7 @@ export const register: Register = on => {
       }
     }
     engine = found
+    await $.tool.register(SAY_TOOL)
     start($, args).catch(err => fail($, errText(err)))
     return { text: 'Voz: activando...' }
   })
